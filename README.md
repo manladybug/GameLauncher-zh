@@ -1,5 +1,7 @@
 # PS5 Game Launcher
 
+**English** | [简体中文](README.zh-CN.md)
+
 > **This is a fork.** It is based on [arisqz/PS5-GameLauncher](https://github.com/arisqz/PS5-GameLauncher)
 > (MIT, © 2026 Aris), maintained here by manladybug. The upstream history and its authors
 > (Aris, Simon Lemay) are kept in full; what changed is listed in [CHANGELOG.md](CHANGELOG.md).
