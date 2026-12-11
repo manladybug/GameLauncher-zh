@@ -45,6 +45,15 @@ contextBridge.exposeInMainWorld('api', {
   closeGame: invoke('game:close'),
   continueGame: invoke('game:continue'),
   launchCancel: invoke('game:launchCancel'),
+  // Runtime libraries (Settings › Runtime Libraries, and automatic repair)
+  runtimeState: invoke('runtime:state'),
+  runtimeLoad: invoke('runtime:load'),
+  runtimeRepair: invoke('runtime:repair'),
+  runtimeApply: invoke('runtime:apply'),
+  runtimeCancel: invoke('runtime:cancel'),
+  runtimeRollback: invoke('runtime:rollback'),
+  runtimeCheck: invoke('runtime:check'),
+  runtimeOpenDir: invoke('runtime:openDir'),
   gamesRunning: invoke('games:running'),
   overlayClosed: invoke('overlay:closed'),
   overlayNavigate: invoke('overlay:navigate'),
@@ -160,7 +169,7 @@ contextBridge.exposeInMainWorld('api', {
   pathForFile: (file) => webUtils.getPathForFile(file),
 
   on(channel, cb) {
-    const allowed = ['library:changed', 'scan:progress', 'notify', 'game:exited', 'game:running', 'window:state', 'settings:changed', 'discord:state', 'steamfriends:state', 'achievements:changed', 'update:state', 'ytdlp:state', 'theme:fetch', 'navigate', 'pad:action', 'pad:stick', 'overlay:open', 'overlay:close', 'overlay:hidden', 'overlay:toast', 'game:started', 'discord:message', 'discord:chat', 'passthrough:state', 'dualsense:state', 'storage:changed', 'capture:state', 'capture:saved', 'app:sleep', 'downloads:state'];
+    const allowed = ['library:changed', 'scan:progress', 'notify', 'game:exited', 'game:running', 'window:state', 'settings:changed', 'discord:state', 'steamfriends:state', 'achievements:changed', 'update:state', 'ytdlp:state', 'theme:fetch', 'navigate', 'pad:action', 'pad:stick', 'overlay:open', 'overlay:close', 'overlay:hidden', 'overlay:toast', 'game:started', 'discord:message', 'discord:chat', 'passthrough:state', 'dualsense:state', 'storage:changed', 'capture:state', 'capture:saved', 'app:sleep', 'downloads:state', 'runtime:state'];
     if (!allowed.includes(channel)) return () => {};
     const fn = (_e, payload) => cb(payload);
     ipcRenderer.on(channel, fn);

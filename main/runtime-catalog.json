@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "name": "PS5 Game Launcher Runtime Repository",
+  "version": "2026.12.1",
+  "updated": "2026-12-10",
+  "homepage": "https://github.com/arisqz/PS5-GameLauncher",
+  "license": "MIT for this catalog. Each package keeps its own licence (Microsoft redistributables are free to redistribute, not open source).",
+  "params": {
+    "note": "Placeholders a repository URL may use: {arch} (x64|x86), {channel} (stable|beta), {version} (launcher version). Any other key=value in Settings › Runtime Libraries › Load Parameters is available to the URL and is appended as a query only when append=1.",
+    "arch": "auto",
+    "channel": "stable"
+  },
+  "items": [
+    {
+      "id": "vcredist-x64",
+      "name": "Microsoft Visual C++ 2015-2022 Redistributable (x64)",
+      "kind": "installer",
+      "arch": "x64",
+      "version": "14.x (latest)",
+      "url": "https://aka.ms/vs/17/release/vc_redist.x64.exe",
+      "size": 25635768,
+      "verify": "authenticode",
+      "publisher": "Microsoft Corporation",
+      "silentArgs": ["/install", "/quiet", "/norestart"],
+      "exitCodes": [0, 1638, 3010],
+      "recommended": true,
+      "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist",
+      "provides": [
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll",
+        "msvcp140_atomic_wait.dll",
+        "msvcp140_codecvt_ids.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "concrt140.dll",
+        "mfc140u.dll",
+        "vccorlib140.dll"
+      ],
+      "fixes": {
+        "codes": ["0xc0000135", "0xc000007b", "0xc0000142", "0xc0000139", "0xc000012f"],
+        "modules": ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "concrt140.dll", "mfc140u.dll", "vccorlib140.dll"]
+      },
+      "note": "Most 64-bit games that stop at launch with a missing msvcp140.dll or vcruntime140.dll need this."
+    },
+    {
+      "id": "vcredist-x86",
+      "name": "Microsoft Visual C++ 2015-2022 Redistributable (x86)",
+      "kind": "installer",
+      "arch": "x86",
+      "version": "14.x (latest)",
+      "url": "https://aka.ms/vs/17/release/vc_redist.x86.exe",
+      "size": 13953392,
+      "verify": "authenticode",
+      "publisher": "Microsoft Corporation",
+      "silentArgs": ["/install", "/quiet", "/norestart"],
+      "exitCodes": [0, 1638, 3010],
+      "recommended": true,
+      "homepage": "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist",
+      "provides": [
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll",
+        "vcruntime140.dll",
+        "concrt140.dll",
+        "mfc140u.dll"
+      ],
+      "fixes": {
+        "codes": ["0xc0000135", "0xc000007b", "0xc0000142"],
+        "modules": ["msvcp140.dll", "vcruntime140.dll", "concrt140.dll", "mfc140u.dll"]
+      },
+      "note": "32-bit games (small exes in a 32-bit folder) need this one instead of the x64 package."
+    },
+    {
+      "id": "directx-enduser",
+      "name": "DirectX End-User Runtime (June 2010)",
+      "kind": "installer",
+      "arch": "any",
+      "version": "9.29.952.3",
+      "url": "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe",
+      "size": 295320,
+      "verify": "authenticode",
+      "publisher": "Microsoft Corporation",
+      "silentArgs": ["/Q"],
+      "exitCodes": [0, 3010],
+      "recommended": true,
+      "homepage": "https://www.microsoft.com/download/details.aspx?id=35",
+      "provides": [
+        "d3dx9_43.dll",
+        "d3dx9_42.dll",
+        "d3dx11_43.dll",
+        "d3dcompiler_43.dll",
+        "xinput1_3.dll",
+        "xaudio2_7.dll"
+      ],
+      "fixes": {
+        "codes": ["0xc000007b", "0xc0000135"],
+        "modules": ["d3dx9_43.dll", "d3dx9_42.dll", "d3dx11_43.dll", "d3dcompiler_43.dll", "xinput1_3.dll", "xaudio2_7.dll"]
+      },
+      "note": "Older games that ask for d3dx9_43.dll, xinput1_3.dll or xaudio2_7.dll. Windows 10 and 11 do not include these by default."
+    }
+  ]
+}

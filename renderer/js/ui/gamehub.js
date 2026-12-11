@@ -103,8 +103,10 @@ export class HubPanel {
         })
       : null;
     this.el = h('div', { class: 'hub' }, this.main, this.cards, this.explore ? this.explore.el : null);
-    this.actions = new FocusList([]);
-    this.cardNav = new FocusList([], { onChange: (el) => this.scrollCards(el) });
+    // A row of buttons: left/right round at the ends, one stop per held press.
+    const row = { edgeWrap: true, dirs: ['left', 'right'] };
+    this.actions = new FocusList([], { ...row, zone: 'hub-actions' });
+    this.cardNav = new FocusList([], { ...row, zone: 'hub-cards', onChange: (el) => this.scrollCards(el) });
     this.actionDefs = [];
     this.cardDefs = [];
     // A Steam update starting, moving on or finishing for the game shown.
@@ -477,7 +479,7 @@ export class HubPanel {
       this.paintDownload(downloadFor(findGame(this.item.game.id) || this.item.game));
     }
     const wasFocused = this.actions.current && this.actions.current.classList.contains('focused');
-    this.actions = new FocusList(els, { index: Math.min(Math.max(keep, 0), els.length - 1) });
+    this.actions = new FocusList(els, { index: Math.min(Math.max(keep, 0), els.length - 1), edgeWrap: true, dirs: ['left', 'right'], zone: 'hub-actions' });
     if (!wasFocused) this.actions.blur();
   }
 
@@ -500,7 +502,7 @@ export class HubPanel {
     this.cards.classList.toggle('empty', !els.length);
     const wasFocused = this.cardNav.current && this.cardNav.current.classList.contains('focused');
     const keepIdx = keepScroll && this.cardNav.index > 0 ? this.cardNav.index : 0;
-    this.cardNav = new FocusList(els, { index: Math.min(keepIdx, Math.max(0, els.length - 1)), onChange: (el) => this.scrollCards(el) });
+    this.cardNav = new FocusList(els, { index: Math.min(keepIdx, Math.max(0, els.length - 1)), onChange: (el) => this.scrollCards(el), edgeWrap: true, dirs: ['left', 'right'], zone: 'hub-cards' });
     if (!wasFocused) this.cardNav.blur();
     if (!keepScroll) this.cardsTrack.style.transform = '';
     else if (this.cardNav.current) this.scrollCards(this.cardNav.current);

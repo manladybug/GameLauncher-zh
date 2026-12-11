@@ -136,7 +136,7 @@ namespace PS5GameLauncher
         /// nothing from the launcher (pipes, sockets) is inherited by the game,
         /// and games that need administrator rights get the normal UAC prompt.
         /// </summary>
-        static object Launch(string file, string args, string cwd)
+        static object Launch(string file, string args, string cwd, string tag, bool watch)
         {
             var psi = new System.Diagnostics.ProcessStartInfo(file)
             {
@@ -144,10 +144,58 @@ namespace PS5GameLauncher
                 UseShellExecute = true,
                 WorkingDirectory = string.IsNullOrEmpty(cwd) ? System.IO.Path.GetDirectoryName(file) : cwd,
             };
-            using (var p = System.Diagnostics.Process.Start(psi))
+            var p = System.Diagnostics.Process.Start(psi);
+            if (p == null) return 0;
+            var id = p.Id;
+            // The watcher starts with the process (before the reply is sent), so
+            // a game that dies immediately still reports its exit code.
+            if (watch)
             {
-                return p == null ? 0 : p.Id;
+                var proc = p;
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        proc.WaitForExit();
+                        var evt = new Dictionary<string, object> { { "event", "exit" }, { "pid", id }, { "code", proc.ExitCode } };
+                        if (!string.IsNullOrEmpty(tag)) evt["tag"] = tag;
+                        Program.Emit(evt);
+                    }
+                    catch { }
+                    finally { proc.Dispose(); }
+                });
+                return id;
             }
+            p.Dispose();
+            return id;
+        }
+
+        /// <summary>
+        /// Report a launched program's exit code as an unsolicited event
+        /// ({ event: "exit", pid, code }). The wait runs on a background thread,
+        /// so the helper keeps answering other requests.
+        /// A game that stops at once because a DLL is missing tells the launcher
+        /// this way (main/runtime.js reads the code).
+        /// </summary>
+        static object WatchExit(int pid)
+        {
+            try
+            {
+                var p = System.Diagnostics.Process.GetProcessById(pid);
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        p.WaitForExit();
+                        var code = p.ExitCode;
+                        Program.Emit(new Dictionary<string, object> { { "event", "exit" }, { "pid", pid }, { "code", code } });
+                    }
+                    catch { }
+                    finally { p.Dispose(); }
+                });
+                return true;
+            }
+            catch { return false; }
         }
 
         static object Handle(Dictionary<string, object> req)
@@ -222,7 +270,8 @@ namespace PS5GameLauncher
                         { "free", d.AvailableFreeSpace },
                     }).ToArray();
                 case "captureButton": Passthrough.StripCreate = Bool(req, "value"); return true;
-                case "launch": return Launch(Str(req, "file"), Str(req, "args"), Str(req, "cwd"));
+                case "launch": return Launch(Str(req, "file"), Str(req, "args"), Str(req, "cwd"), Str(req, "tag"), Bool(req, "watch"));
+                case "watchExit": return WatchExit(Int(req, "pid", 0));
                 case "windowTitles": return GameWin.Titles(Int(req, "pid", 0));
                 case "focusProc": return GameWin.Focus(Int(req, "pid", 0));
                 case "suspend": if (Bool(req, "wait")) Pad.WaitIdle(1500); return GameWin.Suspend(Int(req, "pid", 0), true);

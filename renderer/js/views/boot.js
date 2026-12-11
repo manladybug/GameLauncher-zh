@@ -10,6 +10,7 @@ import { glyph } from '../ui/glyphs.js';
 import { icon, hasPs5Icons, ps5Icon } from '../icons.js';
 import { mouseActive, getPromptStyle } from '../input.js';
 import { BootStage } from '../ui/bootstage.js';
+import { repairPictures } from '../ui/pictures.js';
 import { COLD_START } from '../ui/coldboot.js';
 import { WhatsNew } from '../ui/whatsnew.js';
 import { optionsMenu, confirmDialog, textDialog } from '../ui/dialogs.js';
@@ -412,5 +413,10 @@ class Welcome {
     this.stage.dimParticles();
     await sleep(380);
     this.el.remove();
+    // Home has been building behind this screen, and a canvas that is not
+    // drawn loses its pixels: the tiles' artwork is put back now that the
+    // screen is theirs (ui/pictures.js).
+    repairPictures();
+    setTimeout(repairPictures, 600);
   }
 }

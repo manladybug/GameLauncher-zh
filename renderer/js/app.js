@@ -30,6 +30,8 @@ import { probe } from './probe.js';
 import { loadDiscord } from './discord.js';
 import { loadFriends } from './steamfriends.js';
 import { initDualsense } from './dualsense.js';
+import { initRuntime } from './runtime.js';
+import { repairPictures } from './ui/pictures.js';
 import { setLanguage, t, language } from './i18n.js';
 
 const viewsRoot = $('#views');
@@ -52,6 +54,7 @@ export const router = {
     const prev = this.current;
     if (prev && prev.name === name) {
       prev.show(params, 'same');
+      repairPictures();
       return;
     }
     const idx = this.stack.indexOf(name);
@@ -97,6 +100,12 @@ function transition(from, to, params, dir) {
   if (!to.usesHero) heroBg.hide();
   background.setVisible(to.usesCanvas !== false);
   to.show(params, dir);
+  // A canvas keeps its picture in memory the browser takes back while the
+  // screen is out of sight (the welcome screen, a hidden window, a GPU reset):
+  // the ones on this screen are looked at again now that it is up, and once
+  // more when its animation has settled (ui/pictures.js).
+  repairPictures();
+  setTimeout(repairPictures, 700);
 }
 
 /* ------------------------------------------------------------------ */
@@ -306,6 +315,9 @@ async function main() {
   } catch {}
   loadDiscord();
   loadFriends();
+  // Runtime library repairs run in the main process; this keeps the interface
+  // in step and shows the confirmation an automatic repair asks for.
+  initRuntime();
   applySettings();
   applyWindow();
   background.init();
@@ -542,7 +554,13 @@ async function main() {
   });
   booting = false;
   // Back from the PC's sleep: the PS5's sound for waking from rest mode.
-  watchWake(() => !booting && sfx.warmBoot());
+  watchWake(() => {
+    if (booting) return;
+    sfx.warmBoot();
+    // A PC waking up loses what the GPU held: Home's tiles are put back.
+    repairPictures();
+    setTimeout(repairPictures, 1200);
+  });
   bootHandler = null;
   setTimeout(notifyHomeUp, 1500);
   // Settings' background light: its textures (or the CPU light, worked out in idle moments).

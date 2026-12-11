@@ -2,6 +2,8 @@
 
 import { emit } from '../state.js';
 import { mouseActive, lastMoveAngle } from '../input.js';
+import { atEdge } from './dirwrap.js';
+import { repairPictures } from './pictures.js';
 
 const stack = [];
 const root = document.getElementById('overlays');
@@ -35,6 +37,12 @@ export function mountOverlay(el, handle, { onClose, closeDelay = 320, dimApp = f
       setTimeout(() => el.remove(), closeDelay);
       syncDim();
       emit('overlay', stack.length);
+      // The screen under an overlay is not drawn while it covers it, and a
+      // canvas that is not drawn loses its pixels: put the artwork back.
+      if (!stack.length) {
+        repairPictures();
+        setTimeout(repairPictures, 400);
+      }
       onClose && onClose(result);
     },
     get closed() {
@@ -383,12 +391,23 @@ export function initFocusWave(root = document.body) {
 }
 
 /** Simple focus list used by menus, dialogs and settings. */
+let listSeq = 0;
+
 export class FocusList {
-  constructor(els = [], { index = 0, onChange = null, wrap = false } = {}) {
+  /**
+   * `wrap`: round and round on every press. `edgeWrap`: a held direction stops
+   * at the end, the next press goes round (ui/dirwrap.js) — the way a shelf of
+   * options behaves on the PS5. `dirs`: which two directions `move` is called
+   * with, ['up','down'] unless the list is a row (['left','right']).
+   */
+  constructor(els = [], { index = 0, onChange = null, wrap = false, edgeWrap = false, dirs = null, zone = null } = {}) {
     this.els = els;
     this.index = -1;
     this.onChange = onChange;
     this.wrap = wrap;
+    this.edgeWrap = edgeWrap;
+    this.dirs = dirs || ['up', 'down'];
+    this.zone = zone || `focuslist:${++listSeq}`;
     if (els.length) this.set(Math.min(index, els.length - 1), { silent: true });
   }
 
@@ -413,11 +432,20 @@ export class FocusList {
     return true;
   }
 
-  move(delta) {
+  /**
+   * `info` is the input meta ({ repeat }) when the caller has it: with
+   * `edgeWrap`, a repeated (held) press stops at the end and only a new press
+   * goes round.
+   */
+  move(delta, info = null) {
     if (!this.els.length) return false;
     let i = this.index + delta;
     if (this.wrap) i = (i + this.els.length) % this.els.length;
-    if (i < 0 || i >= this.els.length) return false;
+    if (i < 0 || i >= this.els.length) {
+      if (!this.edgeWrap) return false;
+      if (atEdge(this.zone, delta < 0 ? this.dirs[0] : this.dirs[1], info) !== 'wrap') return false;
+      i = delta < 0 ? this.els.length - 1 : 0;
+    }
     // Skip disabled entries
     while (this.els[i] && this.els[i].classList.contains('disabled')) {
       i += Math.sign(delta);

@@ -41,11 +41,17 @@ pub fn country() -> String {
 
 /// Steam's language name, as the page sends it (english, german…).
 fn lang(l: &str) -> String {
-    if !l.is_empty() && l.len() < 24 && l.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
-        l.to_string()
-    } else {
-        "english".into()
+    match l {
+        "en" => "english",
+        "de" => "german",
+        "fr" => "french",
+        "es" => "spanish",
+        "pt" => "brazilian",
+        "zh" => "schinese",
+        _ if !l.is_empty() && l.len() < 24 && l.chars().all(|c| c.is_ascii_lowercase() || c == '_') => l,
+        _ => "english",
     }
+    .to_string()
 }
 
 async fn get(url: &str, ttl: Duration) -> Result<Value, String> {

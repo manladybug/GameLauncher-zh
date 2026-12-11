@@ -52,6 +52,7 @@ import {
 import { party, loadDiscord, discordSetup, discordConnect, discordDisconnect, discordForget, statusText } from '../discord.js';
 import { steam, loadFriends, setFriendsKey, forgetFriendsKey } from '../steamfriends.js';
 import { t } from '../i18n.js';
+import { runtime, runtimeStatus, runtimeBusy, loadRuntime, repairRuntime, cancelRuntime, rollbackRuntime, openRuntimeFolder, installedLabel } from '../runtime.js';
 
 const onOff = (key, label, desc) => ({ type: 'toggle', key, label, desc });
 
@@ -828,10 +829,189 @@ function notificationsCategory() {
   };
 }
 
+/* Runtime libraries ------------------------------------------------ */
+// The one-click repository (main/runtime.js): what games need before they can
+// run, where to get it, and what it already put in place.
+function runtimeCategory() {
+  const s = () => runtime.state;
+  const when = (ts) => (ts ? new Date(ts).toLocaleString() : '—');
+  const installedName = (id) => {
+    const it = ((s() && s().items) || []).find((i) => i.id === id);
+    return it ? it.name : id;
+  };
+  return {
+    id: 'runtime',
+    label: 'Runtime Libraries',
+    icon: 'download',
+    desc: 'DLLs and redistributables games need to start',
+    sections: [
+      {
+        label: 'Runtime Libraries',
+        onEnter: () => {
+          if (runtime.supported) loadRuntime().catch(() => {});
+        },
+        items: () => {
+          const st = s();
+          const busy = runtimeBusy(st);
+          const items = [
+            { type: 'note', label: runtime.supported ? 'A game that stops at launch because a DLL is missing can be repaired from one repository of free redistributables and DLLs. Nothing is installed while a game runs, and every file the launcher replaces is backed up.' : 'Runtime library repair is available in the Windows build of the launcher.' },
+            { type: 'info', label: 'Repository', value: st && st.repo.name ? `${st.repo.name}${st.repo.version ? ` · ${st.repo.version}` : ''}` : 'Not loaded yet' },
+            { type: 'info', label: 'Items', value: st && st.repo.count ? t('{n} available', { n: st.repo.count }) : '—' },
+            { type: 'info', label: 'Status', value: runtimeStatus(st), valueClass: busy ? 'busy' : '' },
+            { type: 'info', label: 'Last Checked', value: when(st && st.lastCheck) },
+          ];
+          if (st && st.detection) {
+            const d = st.detection;
+            const what = [d.codes && d.codes[0], d.modules && d.modules[0]].filter(Boolean).join(' · ') || 'DLL error';
+            items.push({ type: 'info', label: 'Last Error Detected', value: `${d.gameName || 'A game'} · ${what}` });
+          }
+          if (st && st.warnings && st.warnings.length) items.push({ type: 'note', label: st.warnings[0] });
+          if (st && st.phase === 'error' && st.error) items.push({ type: 'note', label: st.error });
+          items.push(
+            {
+              type: 'action',
+              icon: 'download',
+              label: busy && st.phase === 'resolving' ? 'Reading the Repository…' : 'Load Repository Now',
+              value: st && st.items.length ? t('{n} items', { n: st.items.length }) : 'One click',
+              disabled: !runtime.supported || busy,
+              run: () => loadRuntime().catch(() => {}),
+            },
+            {
+              type: 'action',
+              icon: 'refresh',
+              label: 'Repair Missing Libraries',
+              value: 'Recommended',
+              disabled: !runtime.supported || busy,
+              run: async () => {
+                const ok = await confirmDialog({
+                  title: 'Repair missing runtime libraries?',
+                  message: t('The launcher reads its runtime repository and installs the packages it recommends for this PC: the Visual C++ Redistributable and the DirectX runtime. Windows may ask for administrator rights.'),
+                  confirmLabel: 'Repair',
+                });
+                if (ok) await repairRuntime({ reason: 'settings' }).catch(() => {});
+              },
+            },
+            ...(busy || (st && st.phase === 'confirm')
+              ? [{ type: 'action', icon: 'close', label: 'Cancel', disabled: false, run: () => cancelRuntime().catch(() => {}) }]
+              : []),
+            { type: 'action', icon: 'folder', label: 'Open Runtime Folder', run: () => openRuntimeFolder().catch(() => {}) },
+            onOff('runtimeEnabled', 'Repair Launch Errors Automatically', 'When a game stops with a missing-DLL error, look for the library in the repository and fetch it. With Ask Before Installing on, nothing is installed until you confirm.'),
+            {
+              type: 'choice',
+              key: 'runtimeMode',
+              label: 'When an Error Is Found',
+              options: [
+                { value: 'ask', label: 'Ask Before Installing' },
+                { value: 'auto', label: 'Install Automatically' },
+              ],
+              desc: 'Ask downloads and checks the package first, then shows one confirmation. Install Automatically runs the installer as soon as the download is verified — Windows still asks for administrator rights.',
+            }
+          );
+          if (st && st.items && st.items.length) {
+            items.push({ type: 'header', label: 'Repository items' });
+            for (const it of st.items.slice(0, 12)) {
+              items.push({
+                type: 'info',
+                label: it.name,
+                value: `${it.status === 'installed' ? t('Installed') : t('Available')}${it.version ? ` · ${it.version}` : ''}`,
+              });
+            }
+          }
+          return items;
+        },
+      },
+      {
+        label: 'Repository',
+        items: () => [
+          {
+            type: 'text',
+            key: 'runtimeRepoUrl',
+            label: 'Repository Address',
+            placeholder: 'Built-in catalog',
+            desc: 'An HTTPS address of a catalog (GitHub raw, a release asset, a mirror), or a JSON file on this PC. Leave empty for the catalog that ships with the launcher.',
+          },
+          {
+            type: 'text',
+            key: 'runtimeRepoParams',
+            label: 'Load Parameters',
+            desc: 'Key=value pairs for the repository URL: {arch}, {channel} and {version} are filled in. Add append=1 to send the other keys as a query string.',
+          },
+          {
+            type: 'choice',
+            key: 'runtimeArch',
+            label: 'Architecture',
+            options: [
+              { value: 'auto', label: 'Automatic (from the game)' },
+              { value: 'x64', label: '64-bit' },
+              { value: 'x86', label: '32-bit' },
+            ],
+            desc: 'Which builds to install by default. Automatic reads the game’s executable, so a 32-bit game gets the 32-bit redistributable.',
+          },
+          { type: 'range', key: 'runtimeMaxMB', label: 'Download Limit', min: 50, max: 1000, step: 50, unit: ' MB', desc: 'A package larger than this is refused instead of downloaded.' },
+          {
+            type: 'range',
+            key: 'runtimeTimeout',
+            label: 'Request Timeout',
+            min: 5,
+            max: 60,
+            step: 5,
+            unit: ' s',
+            desc: 'How long the repository gets to answer before the launcher falls back to the saved catalog.',
+          },
+          onOff('runtimeAllowDllCopy', 'Allow DLL Files From the Repository', 'Let catalog items put DLL files into a game’s folder. Each file that already exists is backed up first, and Restore Backups puts them back. Only for repositories you trust: a DLL runs with the game.'),
+          onOff('runtimeCrashScan', 'Read Windows Crash Records', 'Games started through Steam or Epic have no exit code the launcher can see. After one stops early, read Windows’ Application Error record for the DLL it named.'),
+          { type: 'note', label: 'Only HTTPS sources are accepted. Every installer must be signed by the publisher the catalog names; a file with a SHA-256 in the catalog is checked against it. Downloaded packages stay in the runtime folder and are never deleted automatically.' },
+        ],
+      },
+      {
+        label: 'Installed and Backups',
+        items: () => {
+          const st = s();
+          const backups = (st && st.backups) || 0;
+          const items = [
+            { type: 'info', label: 'Installed Items', value: st ? `${installedLabel(st)}` : '—' },
+            { type: 'info', label: 'Backed-up Files', value: String(backups) },
+          ];
+          const installed = (st && st.installed) || [];
+          if (installed.length) {
+            items.push({ type: 'header', label: 'Installed from the repository' });
+            for (const id of installed.slice(0, 20)) items.push({ type: 'info', label: installedName(id), value: t('Installed') });
+          } else items.push({ type: 'note', label: 'Nothing has been installed from the repository yet.' });
+          if (st && st.lastResult && st.lastResult.items && st.lastResult.items.length) {
+            items.push({ type: 'header', label: 'Last Repair' });
+            for (const r of st.lastResult.items) {
+              items.push({ type: 'info', label: r.name, value: r.ok ? t('Installed') : r.error || t('Failed') });
+            }
+          }
+          items.push({
+            type: 'action',
+            icon: 'restart',
+            label: 'Restore Backed-up DLLs',
+            value: backups ? t('{n} files', { n: backups }) : 'None',
+            disabled: !backups,
+            danger: true,
+            run: async () => {
+              const ok = await confirmDialog({
+                title: 'Restore the backed-up DLLs?',
+                message: t('Every DLL the launcher replaced goes back to how it was, and the launcher’s copy is removed. Installed redistributables are not removed — use Windows’ Apps settings for those.'),
+                confirmLabel: 'Restore',
+                danger: true,
+              });
+              if (ok) await rollbackRuntime().catch(() => {});
+            },
+          });
+          return items;
+        },
+      },
+    ],
+  };
+}
+
 export function buildSchema(router) {
   const cats = [
     guideCategory(router),
     notificationsCategory(),
+    runtimeCategory(),
     {
       id: 'library',
       label: 'Library',
@@ -1439,7 +1619,7 @@ export function buildSchema(router) {
   // Video, Accessories, Saved Data and Game/App Settings, Notifications,
   // Captures and Broadcasts). The launcher's own go where they fit: Bluetooth
   // with Accessories, Library and Home Screen in the games' place, About last.
-  const order = ['guide', 'users', 'system', 'storage', 'sound', 'screen', 'accessories', 'bluetooth', 'library', 'home', 'notifications', 'captures', 'about'];
+  const order = ['guide', 'users', 'system', 'storage', 'sound', 'screen', 'accessories', 'bluetooth', 'library', 'runtime', 'home', 'notifications', 'captures', 'about'];
   return order.map((id) => cats.find((c) => c.id === id)).filter(Boolean);
 }
 

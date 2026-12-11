@@ -205,19 +205,38 @@ async function sgdbCandidates(key, game) {
 /* Downloads                                                           */
 /* ------------------------------------------------------------------ */
 
+/*
+ * What the bytes really are, from their first bytes: a server that says
+ * "image/png" and sends an HTML error page (or a cut-off download) must not be
+ * saved as artwork. null: not a picture that can be shown.
+ */
+function imageExt(buf) {
+  if (buf.length > 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return '.png';
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return '.jpg';
+  if (buf.length > 6 && buf.toString('ascii', 0, 4) === 'GIF8') return '.gif';
+  if (buf.length > 30 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return '.webp';
+  return null;
+}
+
 async function download(urls, destNoExt) {
   for (const url of urls) {
+    const tmp = `${destNoExt}.part`;
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
       if (!res.ok) continue;
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.startsWith('image/')) continue;
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 800) continue;
-      const ext = ct.includes('png') ? '.png' : ct.includes('webp') ? '.webp' : ct.includes('gif') ? '.gif' : '.jpg';
-      await fsp.writeFile(destNoExt + ext, buf);
+      const ext = imageExt(buf);
+      if (!ext) continue;
+      // Written beside the target and renamed into place: whoever asks for the
+      // artwork (the renderer, a moment later) never sees half a file, which
+      // showed as a blank tile until the next refresh.
+      await fsp.writeFile(tmp, buf);
+      await fsp.rename(tmp, destNoExt + ext);
       return path.basename(destNoExt + ext);
-    } catch {}
+    } catch {
+      await fsp.rm(tmp, { force: true }).catch(() => {});
+    }
   }
   return null;
 }

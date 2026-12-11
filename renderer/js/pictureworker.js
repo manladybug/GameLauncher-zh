@@ -60,18 +60,14 @@ self.onmessage = async (e) => {
       full.close();
     }
     const colour = tint ? await tintOf(bmp).catch(() => null) : undefined;
-    // Onto the GPU here (an accelerated canvas): handed over as is, the
-    // page kept the pixels in its own memory (2 × 10.6 MB for the hero).
-    let out = bmp;
-    try {
-      const c = new OffscreenCanvas(bmp.width, bmp.height);
-      c.getContext('2d', { alpha: true }).drawImage(bmp, 0, 0);
-      out = c.transferToImageBitmap();
-      bmp.close();
-    } catch {
-      out = bmp;
-    }
-    self.postMessage({ id, bmp: out, tint: colour }, [out]);
+    // Handed over as the bitmap that came out of the decoder: it still holds
+    // its pixels, so a page canvas can be filled from it again after the
+    // browser took the picture away (ui/pictures.js). Going through
+    // `transferToImageBitmap` here made a bitmap that lives only in a GPU
+    // texture: nothing to upload again once that texture was dropped, and the
+    // canvas was drawn as an opaque white card (a 3200 x 1440 screen, hero
+    // art of 3584 px: evicted within seconds).
+    self.postMessage({ id, bmp, tint: colour }, [bmp]);
   } catch (err) {
     self.postMessage({ id, error: String((err && err.message) || err) });
   }

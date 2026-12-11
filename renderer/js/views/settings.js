@@ -52,6 +52,7 @@ export class SettingsView {
     on('xbox', () => this.active && this.cat && this.cat.id === 'users' && rerender());
     on('update', () => this.active && this.cat && this.cat.id === 'system' && rerender());
     on('ytdlp', () => this.active && this.cat && this.cat.id === 'sound' && rerender());
+    on('runtime', () => this.active && this.cat && this.cat.id === 'runtime' && rerender());
   }
 
   build() {
@@ -68,7 +69,7 @@ export class SettingsView {
       })
     );
     this.rootList.append(...this.rootEls);
-    this.rootNav = new FocusList(this.rootEls, { onChange: () => this.scrollRoot() });
+    this.rootNav = new FocusList(this.rootEls, { onChange: () => this.scrollRoot(), edgeWrap: true, zone: 'settings-root' });
     this.rootWrap = h('div', { class: 'set-root-wrap' }, this.rootList);
     this.rootWrap.addEventListener(
       'wheel',
@@ -76,7 +77,8 @@ export class SettingsView {
         const now = performance.now();
         if (now - (this.lastRootWheel || 0) < 70) return;
         this.lastRootWheel = now;
-        if (this.rootNav.move(e.deltaY > 0 ? 1 : -1)) sfx.move();
+        // A wheel turn is not a press: it just stops at the end (no wrap).
+        if (this.rootNav.move(e.deltaY > 0 ? 1 : -1, { repeat: true })) sfx.move();
       },
       { passive: true }
     );
@@ -95,7 +97,7 @@ export class SettingsView {
         if (now - (this.lastWheel || 0) < 70) return;
         this.lastWheel = now;
         this.setZone('list');
-        this.listNav.move(e.deltaY > 0 ? 1 : -1) && sfx.move();
+        this.listNav.move(e.deltaY > 0 ? 1 : -1, { repeat: true }) && sfx.move();
       },
       { passive: true }
     );
@@ -229,6 +231,8 @@ export class SettingsView {
     this.nav.append(...this.navEls);
     this.navList = new FocusList(this.navEls, {
       index: this.section,
+      edgeWrap: true,
+      zone: 'settings-nav',
       onChange: (el, i, silent) => {
         if (silent) return;
         this.leaveSection();
@@ -302,7 +306,7 @@ export class SettingsView {
     }
     let start = clamp(prev, 0, Math.max(0, focusables.length - 1));
     while (focusables[start] && focusables[start].classList.contains('disabled') && start < focusables.length - 1) start++;
-    this.listNav = new FocusList(focusables, { index: start, onChange: () => this.scrollList() });
+    this.listNav = new FocusList(focusables, { index: start, onChange: () => this.scrollList(), edgeWrap: true, zone: 'settings-list' });
     this.applyZone();
     this.scrollList(!keep);
   }
@@ -412,12 +416,12 @@ export class SettingsView {
 
   /* ---------------------------------------------------------------- */
 
-  handle(action) {
+  handle(action, meta) {
     if (this.mode === 'root') {
       switch (action) {
         case 'up':
         case 'down':
-          this.rootNav.move(action === 'up' ? -1 : 1) ? sfx.move() : sfx.bump();
+          this.rootNav.move(action === 'up' ? -1 : 1, meta) ? sfx.move() : sfx.bump();
           return true;
         case 'confirm':
         case 'right':
@@ -442,7 +446,7 @@ export class SettingsView {
       switch (action) {
         case 'up':
         case 'down':
-          this.navList.move(action === 'up' ? -1 : 1) ? sfx.move() : sfx.bump();
+          this.navList.move(action === 'up' ? -1 : 1, meta) ? sfx.move() : sfx.bump();
           return true;
         case 'right':
         case 'confirm':
@@ -458,7 +462,7 @@ export class SettingsView {
     switch (action) {
       case 'up':
       case 'down':
-        this.listNav.move(action === 'up' ? -1 : 1) ? sfx.move() : sfx.bump();
+        this.listNav.move(action === 'up' ? -1 : 1, meta) ? sfx.move() : sfx.bump();
         return true;
       case 'left':
         if (this.navEls.length > 1) this.setZone('nav');

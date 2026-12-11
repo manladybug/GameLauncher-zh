@@ -618,7 +618,7 @@ export class QuickMenu {
       if (here !== el) this.cardRow.insertBefore(el, here || null);
     });
     while (this.cardRow.children.length > cardEls.length) this.cardRow.lastElementChild.remove();
-    this.cardNav = new FocusList(cardEls, { index: Math.min(keep, cardEls.length - 1) });
+    this.cardNav = new FocusList(cardEls, { index: Math.min(keep, cardEls.length - 1), edgeWrap: true, dirs: ['left', 'right'], zone: 'quick-cards' });
     if (!wasFocused) this.cardNav.blur();
     this.layoutCards();
     this.cardSig = this.cardSignature();
@@ -2291,7 +2291,7 @@ export class QuickMenu {
 
   /* ---------------------------------------------------------------- */
 
-  handle(action) {
+  handle(action, meta) {
     if (this.customizing) {
       if (action === 'left' || action === 'right') {
         if (this.barNav.move(action === 'left' ? -1 : 1)) sfx.move();
@@ -2327,7 +2327,7 @@ export class QuickMenu {
     if (this.zone === 'cards') {
       if (action === 'left' || action === 'right') {
         this.cardMouse = false;
-        if (this.cardNav.move(action === 'left' ? -1 : 1)) sfx.move();
+        if (this.cardNav.move(action === 'left' ? -1 : 1, meta)) sfx.move();
         else sfx.bump();
         this.layoutCards();
       }

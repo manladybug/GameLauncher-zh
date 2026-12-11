@@ -359,6 +359,12 @@ html.font-sst .tb-tab:not(.active) .tb-tab-name:not(.sel) {
   overflow: hidden;
 }
 
+/* Artwork that could not be read: the tile keeps a surface of its own instead
+   of a hole (ui/tiles.js puts the game's name on it). */
+.tile-art.broken {
+  background: linear-gradient(140deg, rgba(150, 160, 180, 0.16), rgba(0, 0, 0, 0.4));
+}
+
 .tile-art img,
 .tile-art canvas {
   display: block;

@@ -16,6 +16,7 @@ const { DiscordBridge } = require('./discord');
 const { SteamFriends } = require('./steamfriends');
 const { SteamAchievements } = require('./achievements');
 const { Updater } = require('./updater');
+const { RuntimeRepair, DLL_CODES, hexCode } = require('./runtime');
 const { OverlayManager } = require('./overlay');
 const { GameMonitor } = require('./gamemonitor');
 const { SoundPacks } = require('./soundpacks');
@@ -134,6 +135,19 @@ const DEFAULT_SETTINGS = {
   captureGameAudioOnly: true,
   captureCreateButton: true, // DualSense Create button opens the capture menu
   language: 'auto',
+  // Runtime libraries: a catalog of redistributables and DLLs games need
+  // (main/runtime.js). '' uses the catalog that ships with the launcher.
+  runtimeEnabled: true,
+  runtimeMode: 'ask', // ask: download, then confirm before installing | auto: install at once
+  runtimeRepoUrl: '',
+  runtimeRepoParams: 'arch=auto&channel=stable',
+  runtimeArch: 'auto', // auto | x64 | x86
+  runtimeMaxMB: 200,
+  runtimeTimeout: 20,
+  // Let catalog items put DLL files into a game's folder (with a backup).
+  runtimeAllowDllCopy: false,
+  // Read Windows' Application Error records when a store-launched game stops early.
+  runtimeCrashScan: true,
   // Profile
   profileName: 'Player',
   avatar: 0,
@@ -328,6 +342,34 @@ function start() {
   };
   const library = new Library({ store: libStore, settings, artDir, send: librarySend });
   const system = new SystemBridge();
+  // Runtime libraries (Settings › Runtime Libraries, and the automatic repair
+  // after a game stops with a missing DLL). Reads its own catalog, downloads
+  // only what it describes, and never touches a running game.
+  const runtime = new RuntimeRepair({
+    dataDir,
+    settings,
+    send,
+    system,
+    library,
+    version: app.getVersion(),
+    openPath: (folder) => shell.openPath(folder),
+  });
+  // A direct start goes through the helper (UAC works, nothing of ours is
+  // inherited), so the exit code comes back as an event tagged with the game:
+  // a game that dies in its first second is still caught. Non-DLL codes are
+  // ignored here; the game monitor handles ordinary exits.
+  system.on('exit', (e) => {
+    const tag = e && e.tag ? String(e.tag) : '';
+    const hex = e ? hexCode(e.code) : null;
+    if (!tag || !hex || !DLL_CODES[hex] || settings.data.runtimeEnabled === false) return;
+    const g = library.find(tag);
+    if (!g) return;
+    try {
+      runtime.onGameExit(g, { minutes: 0, code: e.code, eventLog: false });
+    } catch (err) {
+      console.warn('[runtime]', err);
+    }
+  });
   const discord = new DiscordBridge({ file: path.join(dataDir, 'discord.json'), send });
   const steamFriends = new SteamFriends({ file: path.join(dataDir, 'steamfriends.json'), send, system });
   const achievements = new SteamAchievements({ send, friends: steamFriends, library, enabled: () => settings.data.steamAchievements !== false });
@@ -456,6 +498,8 @@ function start() {
     if (nav) send('navigate', nav);
   }
 
+  // The exit a direct start reported, for the runtime repair (code + stderr).
+  const lastExit = new Map(); // gameId -> { at, code, signal, stderr }
   const monitor = new GameMonitor({
     library,
     system,
@@ -477,9 +521,22 @@ function start() {
         setCover(false);
       }
       const g = library.find(id);
+      const exit = lastExit.get(id) || null;
+      lastExit.delete(id);
       if (g && minutes > 0) {
         g.playtime = (g.playtime || 0) + minutes;
         library.save();
+      }
+      // A game that stopped with a DLL error: the runtime repair takes it from
+      // here, in the background (it never holds up the launcher or the game).
+      if (g && settings.data.runtimeEnabled !== false) {
+        try {
+          // For a direct start the exit code was already handled by the launch
+          // callback; Windows' crash record is for the store launches only.
+          runtime.onGameExit(g, { minutes, ...(exit || {}), eventLog: !(exit && exit.direct) });
+        } catch (err) {
+          console.warn('[runtime]', err);
+        }
       }
       send('game:exited', { id, minutes, shortLived: minutes < 1 });
       const wasInLauncher = !!(win && win.isVisible() && !win.isMinimized() && win.isFocused()) && !overlay.visible;
@@ -953,6 +1010,7 @@ function start() {
       if (w.webContents !== e.sender && !w.isDestroyed()) w.webContents.send('settings:changed', s);
     }
     if ('overlayHotkey' in patch) applyHotkey();
+    if ('runtimeEnabled' in patch || 'runtimeMode' in patch || 'runtimeRepoUrl' in patch || 'runtimeArch' in patch) runtime.refresh();
     if ('pauseGames' in patch) schedulePause();
     if (Object.keys(patch).some((k) => k.startsWith('capture'))) {
       obs.onSettings().catch(() => {});
@@ -1230,7 +1288,22 @@ function start() {
     const s = settings.data;
     // Play time, "running" state and returning to the launcher are handled by
     // the game monitor, which also sees games started through Steam / Epic.
-    const result = await launchGame(g, () => monitor.poke(300), { system, preferDirect: !!s.preferDirect });
+    const result = await launchGame(
+      g,
+      (minutes, shortLived, info) => {
+        monitor.poke(300);
+        if (!info) return;
+        lastExit.set(g.id, { at: Date.now(), code: info.code, signal: info.signal, stderr: info.stderr, direct: true });
+        // A game that dies before the monitor's next tick (a missing DLL does
+        // that) is still seen here: its exit code is the whole story.
+        try {
+          runtime.onGameExit(g, { minutes, code: info.code, stderr: info.stderr, eventLog: false });
+        } catch (err) {
+          console.warn('[runtime]', err);
+        }
+      },
+      { system, preferDirect: !!s.preferDirect }
+    );
     library.save(); // a direct start may have remembered the game's executable
     monitor.poke(300);
     whenGameShows(id, () => {
@@ -1270,6 +1343,26 @@ function start() {
   }
   ipcMain.handle('game:launchCancel', () => stopWatch());
 
+  /* Runtime libraries (main/runtime.js) ----------------------------- */
+  ipcMain.handle('runtime:state', () => runtime.publicState());
+  // The one-click button: read the configured repository.
+  ipcMain.handle('runtime:load', () => runtime.load());
+  // Repair from Settings or a game's Options. No ids: the repository's recommended items.
+  ipcMain.handle('runtime:repair', (_e, req) =>
+    runtime.repair({
+      gameId: req && req.gameId ? String(req.gameId) : null,
+      ids: req && Array.isArray(req.ids) ? req.ids.map(String) : null,
+      manual: true,
+      reason: (req && req.reason) || '',
+    })
+  );
+  // "Install" in the confirmation an automatic repair shows.
+  ipcMain.handle('runtime:apply', () => runtime.apply());
+  ipcMain.handle('runtime:cancel', () => runtime.cancel());
+  ipcMain.handle('runtime:rollback', () => runtime.rollback());
+  ipcMain.handle('runtime:check', (_e, gameId) => runtime.check(gameId ? String(gameId) : null));
+  ipcMain.handle('runtime:openDir', () => runtime.openDir());
+
   function whenGameShows(id, then) {
     const token = ++launchWatch;
     launchWatchId = id;
@@ -1288,8 +1381,18 @@ function start() {
       if (token !== launchWatch) return;
       stopWatch();
       if (hwnd) system.focusWindow(hwnd);
-      if (gaveUp) send('game:started', { id, gaveUp: true });
-      else then();
+      if (gaveUp) {
+        send('game:started', { id, gaveUp: true });
+        // It never showed a window and isn't running: a crash the process list
+        // did not catch (a store launch). The runtime repair reads Windows'
+        // crash record for it.
+        const game = library.find(id);
+        if (game && !monitor.get(id) && settings.data.runtimeEnabled !== false) {
+          try {
+            runtime.onGameExit(game, { minutes: 0, eventLog: true });
+          } catch {}
+        }
+      } else then();
     };
     const step = async () => {
       if (token !== launchWatch || !win || win.isDestroyed()) return;

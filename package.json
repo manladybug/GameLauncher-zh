@@ -11,6 +11,8 @@
     "start": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && electron .",
     "dev": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && electron . --dev",
     "build:native": "node scripts/build-native.js --force",
+    "test:runtime": "node scripts/test-runtime.js",
+    "test:runtime:live": "node scripts/test-runtime.js --live",
     "dist": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && node scripts/release-assets.js && electron-builder --win",
     "dist:dir": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && node scripts/release-assets.js && electron-builder --win dir",
     "rust": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && cargo run --manifest-path src-tauri/Cargo.toml",

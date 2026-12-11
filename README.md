@@ -29,7 +29,8 @@ https://github.com/user-attachments/assets/b1225c41-ed9a-46b6-9e3b-d2af737d7b90
 - **In-game overlay**: the same quick menu on top of a running game, with **Close Game**. While it's open, games without anti-cheat are paused.
 - **Continue**: when a game is running, Play becomes Continue and brings it back to the front. Only one game runs at a time.
 - **Settings**: a two-pane page per category, PS5 style, over the animated theme background. It starts with a **User Guide** that walks through connecting Discord, setting up SteamGridDB artwork, and what to do when a monitor doesn't show up in Brightness.
-- **Languages**: English, Deutsch, Español, Português and Français (**Settings › System › Language**). By default it follows the Windows language.
+- **Languages**: English, Deutsch, Español, Português, Français and 简体中文 (**Settings › System › Language**). By default it follows the Windows language.
+- **Runtime libraries**: one repository of free redistributables (Visual C++, DirectX) and DLLs, with its address and load parameters in **Settings › Runtime Libraries**. **Load Repository Now** reads it in one click, and a game that stops with a missing-DLL error (`0xc0000135`, `msvcp140.dll`, …) starts a repair by itself — after a confirmation, or at once. Every file it replaces is backed up first. See [docs/runtime-repair.md](docs/runtime-repair.md).
 - **Windows controls**:
   - media playing anywhere on the PC, with cover art;
   - system volume and mute;
@@ -192,6 +193,8 @@ If you used the launcher when it was still called *ClaudeLauncher*, its data fol
 - **Nothing happens when I start it.** Check Task Manager for a running `PS5 Game Launcher.exe`. Only one copy runs at a time, and starting it again brings the running one to the front. If your antivirus quarantined `syshelper.exe`, restore it or add an exception. Media, volume, brightness, Bluetooth and the overlay need it.
 - **"Windows protected your PC."** The builds aren't signed. Choose **More info › Run anyway**.
 - **The window is off-screen or too big.** Press F11 to switch between full screen and a window.
+- **A game closes right after it starts, or Windows says a DLL is missing.** Open its **… › Repair Runtime Libraries**, or **Settings › Runtime Libraries › Repair Missing Libraries**: the launcher installs the Visual C++ Redistributable and the DirectX runtime the game needs. Its architecture is read from the game's executable. [docs/runtime-repair.md](docs/runtime-repair.md) has the details.
+- **A game's tile shows its colour and name instead of its artwork, or a blank white card.** The artwork is drawn into a canvas, and the browser (or a sleeping PC, a hidden window, a GPU reset) can take those pixels back without telling the page — a canvas that was only handed a GPU bitmap came back as an all-white card (details in [docs/artwork.md](docs/artwork.md)). Pictures are now drawn into 2D canvases the browser can restore itself, the launcher looks at them again when a screen comes up, when the window is focused or woken, and every 30 s while they are on screen, and a canvas that keeps coming back wrong is replaced by a plain `<img>`. A tile can never be an empty square meanwhile — it keeps the game's own gradient and its name. No restart needed; if the file itself is missing, **… › Refresh Artwork** downloads it again.
 
 ## Project layout
 
@@ -207,6 +210,8 @@ main/                 Electron main process (the earlier build; native/ is share
   scanner.js          shortcut folders, Steam, Epic
   metadata.js         Steam store search, assets, SteamGridDB, downloads
   launcher.js         starting games
+  runtime.js          runtime library repository: download, verify, install, backups
+  runtime-catalog.json  the catalog that ships with the launcher (schema 1)
   gamemonitor.js      finds the running game, play time, closing games
   overlay.js          the in-game overlay window (and pop-ups over games)
   soundpacks.js       sound themes: deckthemes.com browsing, download, unzip
@@ -222,7 +227,8 @@ renderer/
   js/views/           boot (welcome), home, library, hub, settings (+ guide), quickmenu, search, sound store
   js/ui/              dialogs, on-screen keyboard, tiles, hero art, boot stage, toasts, Discord chat
   js/input.js         keyboard / gamepad / mouse → actions
-  js/i18n.js          translations (js/locales/: de, es, fr, pt)
+  js/i18n.js          translations (js/locales/: de, es, fr, pt, zh)
+  js/runtime.js       runtime library state, the repair dialog
   js/system.js        media, volume, output device, brightness, Bluetooth state
   js/profiles.js      users on the welcome screen
   js/sound.js         synthesized UI sounds and ambient music

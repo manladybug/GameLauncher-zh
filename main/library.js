@@ -346,12 +346,20 @@ class Library {
     await fsp.mkdir(dir, { recursive: true });
     const custom = g.customArt || {};
     if (force) {
-      for (const f of await fsp.readdir(dir)) {
-        if (!f.startsWith('custom-')) await fsp.rm(path.join(dir, f), { force: true });
+      // Nothing that is still being shown is deleted up front: a request from
+      // the renderer that arrived mid-refresh used to 404 (a blank tile), and a
+      // refresh that then failed left the game with no art at all. Files that
+      // the new set no longer uses go at the end, once it is in place. Only
+      // half-written downloads are dropped here — nothing reads those.
+      for (const f of await fsp.readdir(dir).catch(() => [])) {
+        if (f.endsWith('.part')) await fsp.rm(path.join(dir, f), { force: true }).catch(() => {});
       }
     }
 
     const art = {};
+    // What the game had before this run: a download that fails must not take
+    // the old artwork away with it.
+    const prev = g.art || {};
     for (const k of ART_KEYS) if (custom[k] && g.art && g.art[k]) art[k] = g.art[k];
 
     const steam = g.steamAppId ? meta.steamCandidates(g.steamAppId, item) : null;
@@ -380,6 +388,8 @@ class Library {
     const get = async (k, list) => {
       if (art[k] || !list.length) return;
       art[k] = await meta.download(list, path.join(dir, k));
+      // Keep what was there when this one could not be fetched.
+      if (!art[k] && prev[k] && fs.existsSync(path.join(dir, prev[k]))) art[k] = prev[k];
     };
     await Promise.all([get('hero', order('hero')), get('logo', order('logo')), get('capsule', order('capsule')), get('banner', order('banner'))]);
     if (sg && sg.grid.length) await get('grid', sg.grid.slice(0, 3));
@@ -406,10 +416,23 @@ class Library {
       try {
         const img = await app.getFileIcon(exe, { size: 'large' });
         if (!img.isEmpty()) {
-          await fsp.writeFile(path.join(dir, 'icon.png'), img.toPNG());
+          const tmp = path.join(dir, 'icon.part');
+          await fsp.writeFile(tmp, img.toPNG());
+          await fsp.rename(tmp, path.join(dir, 'icon.png'));
           art.icon = 'icon.png';
         }
       } catch {}
+    }
+
+    // A refresh (force) has its new set in place: the files it no longer points
+    // at go now, so a view that asked a second ago got the old picture and not
+    // a 404.
+    if (force) {
+      const used = new Set([...Object.values(art), 'icon.png']);
+      for (const f of await fsp.readdir(dir).catch(() => [])) {
+        if (f.startsWith('custom-') || used.has(f)) continue;
+        await fsp.rm(path.join(dir, f), { force: true }).catch(() => {});
+      }
     }
 
     for (const k of Object.keys(art)) if (!art[k]) delete art[k];

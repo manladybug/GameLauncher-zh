@@ -51,7 +51,7 @@ export class DownloadsView {
         h('em', { class: 'dl-count' })
       )
     );
-    this.navNav = new FocusList(this.navEls);
+    this.navNav = new FocusList(this.navEls, { edgeWrap: true, zone: 'downloads-nav' });
     this.list = h('div', { class: 'dl-list' });
     this.hints = h('div', { class: 'dl-hints' });
     renderHints(this.hints, [
@@ -127,7 +127,7 @@ export class DownloadsView {
     this.list.replaceChildren(...frag);
     let idx = prev ? this.rows.findIndex((d) => d.appid === prev) : 0;
     if (idx < 0) idx = clamp(this.listNav.index || 0, 0, Math.max(0, els.length - 1));
-    this.listNav = new FocusList(els, { index: idx, onChange: (el) => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) });
+    this.listNav = new FocusList(els, { index: idx, onChange: (el) => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), edgeWrap: true, zone: 'downloads-list' });
     if (!els.length && this.zone === 'list') this.zone = 'nav';
     this.paint();
     this.applyZone();
@@ -221,10 +221,10 @@ export class DownloadsView {
     });
   }
 
-  handle(action) {
+  handle(action, meta) {
     if (this.zone === 'nav') {
       if (action === 'up' || action === 'down') {
-        if (this.navNav.move(action === 'up' ? -1 : 1)) {
+        if (this.navNav.move(action === 'up' ? -1 : 1, meta)) {
           sfx.move();
           this.setSection(SECTIONS[this.navNav.index].id);
         } else sfx.bump();
@@ -239,7 +239,7 @@ export class DownloadsView {
     switch (action) {
       case 'up':
       case 'down':
-        if (this.listNav.move(action === 'up' ? -1 : 1)) sfx.move();
+        if (this.listNav.move(action === 'up' ? -1 : 1, meta)) sfx.move();
         else sfx.bump();
         return true;
       case 'left':

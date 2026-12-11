@@ -12,6 +12,7 @@ import { pickImage, pickAudio, showGameLocation } from './filebrowser.js';
 import { steamGridDBPicker } from './steamgriddb.js';
 import { themeHold, themeChanged, themePause } from '../thememusic.js';
 import { Ripple, DEGREE, rippleSupported, rippleDuration, rippleSpeed, layer, drawCover, loadImage } from './ripple.js';
+import { repairForGame } from '../runtime.js';
 
 let launching = false;
 
@@ -636,6 +637,8 @@ async function gameOptionsMenu(game, anchor, { extra = [] } = {}) {
     });
   }
   items.push(
+    // Missing redistributables or DLLs: install them from the runtime repository.
+    { label: 'Repair Runtime Libraries', icon: 'download', run: () => repairForGame(findGame(id) || game) },
     // Its files, name, where it shows, its start arguments and removing it, in
     // a block of its own at the bottom (where the PS5 has Eject Disc).
     { section: true },

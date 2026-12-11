@@ -80,9 +80,9 @@ export function selectMenu({ anchor, items, index = 0 }) {
       })
     );
     list.append(...els);
-    const { root, dim, ctl } = mount(anchor, 'is-select', [panel], (action) => {
+    const { root, dim, ctl } = mount(anchor, 'is-select', [panel], (action, meta) => {
       if (action === 'up' || action === 'down') {
-        if (nav.move(action === 'up' ? -1 : 1)) sfx.move();
+        if (nav.move(action === 'up' ? -1 : 1, meta)) sfx.move();
         else sfx.bump();
       } else if (action === 'confirm') choose(nav.index);
       else if (action === 'back' || action === 'options') {
@@ -96,7 +96,7 @@ export function selectMenu({ anchor, items, index = 0 }) {
       finish(null);
     });
     const first = items.findIndex((it) => !it.disabled);
-    const nav = new FocusList(els, { index: items[index] && !items[index].disabled ? index : Math.max(0, first), onChange: (el) => show(el) });
+    const nav = new FocusList(els, { index: items[index] && !items[index].disabled ? index : Math.max(0, first), onChange: (el) => show(el), edgeWrap: true, zone: 'select-menu' });
 
     // Where it goes: the ticked option level with the row's name, the panel's
     // right edge 0.9rem in from the row's (measured), inside the screen.

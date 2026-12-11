@@ -74,12 +74,12 @@ export class HubView {
     heroBg.deep(this.zone === 'cards');
   }
 
-  handle(action) {
+  handle(action, meta) {
     const nav = this.zone === 'actions' ? this.hub.actions : this.hub.cardNav;
     switch (action) {
       case 'left':
       case 'right':
-        nav.move(action === 'left' ? -1 : 1) ? sfx.move() : sfx.bump();
+        nav.move(action === 'left' ? -1 : 1, meta) ? sfx.move() : sfx.bump();
         return true;
       case 'down':
         if (this.zone === 'actions' && this.hub.hasCards()) this.focusZone('cards', 0);

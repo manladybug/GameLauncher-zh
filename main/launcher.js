@@ -91,8 +91,23 @@ async function launchGame(game, onExit, { system, preferDirect = false } = {}) {
   // the game inherits nothing from the launcher and UAC prompts work normally.
   if (l.type === 'exe' && system && system.available()) {
     if (!fs.existsSync(l.target)) throw new Error(`Executable not found: ${l.target}`);
+    // The game's own arguments come first, then the ones set here (as the
+    // store launches do), so a parameter added for this game isn't lost.
+    const args = `${l.args || ''}${game.launchArgs ? ` ${game.launchArgs}` : ''}`.trim();
     try {
-      const pid = await system.request('launch', { file: l.target, args: l.args || '', cwd: l.cwd && fs.existsSync(l.cwd) ? l.cwd : path.dirname(l.target) }, 30000);
+      const pid = await system.request(
+        'launch',
+        {
+          file: l.target,
+          args,
+          cwd: l.cwd && fs.existsSync(l.cwd) ? l.cwd : path.dirname(l.target),
+          // The helper reports the exit code (tagged with the game) even when
+          // the game dies in the first second, which a missing DLL does.
+          watch: true,
+          tag: String(game.id),
+        },
+        30000
+      );
       return { tracked: false, pid };
     } catch (err) {
       if (/cancel/i.test(err.message)) throw new Error('The launch was cancelled.');
@@ -113,21 +128,31 @@ async function launchGame(game, onExit, { system, preferDirect = false } = {}) {
     return new Promise((resolve, reject) => {
       let started = false;
       let child;
+      let stderr = '';
       const fallback = async () => {
         const err = await shell.openPath(l.target);
         if (err) reject(new Error(err));
         else resolve({ tracked: false });
       };
       try {
-        child = spawn(l.target, splitArgs(l.args), {
+        child = spawn(l.target, splitArgs(`${l.args || ''}${game.launchArgs ? ` ${game.launchArgs}` : ''}`), {
           cwd: l.cwd && fs.existsSync(l.cwd) ? l.cwd : path.dirname(l.target),
           detached: true,
-          stdio: 'ignore',
+          // Its error output is kept for the runtime repair (a missing DLL's
+          // name is often the only thing the game says), and drained so a full
+          // pipe can never hold the game up.
+          stdio: ['ignore', 'ignore', 'pipe'],
           windowsHide: false,
         });
       } catch {
         fallback();
         return;
+      }
+      if (child.stderr) {
+        child.stderr.on('data', (d) => {
+          if (stderr.length < 8192) stderr += d.toString('utf8');
+        });
+        child.stderr.on('error', () => {});
       }
       child.once('error', () => {
         if (!started) fallback(); // e.g. needs elevation — let the shell show UAC
@@ -136,10 +161,12 @@ async function launchGame(game, onExit, { system, preferDirect = false } = {}) {
         started = true;
         const start = Date.now();
         running.set(game.id, { pid: child.pid, start });
-        child.once('exit', () => {
+        // code (and signal): a game that stops at once with 0xc0000135 is
+        // missing a DLL; main.js hands that to the runtime repair.
+        child.once('exit', (code, signal) => {
           running.delete(game.id);
           const ms = Date.now() - start;
-          onExit && onExit(Math.round(ms / 60000), ms < 15000);
+          onExit && onExit(Math.round(ms / 60000), ms < 15000, { code, signal, stderr, pid: child.pid });
         });
         child.unref();
         resolve({ tracked: true });

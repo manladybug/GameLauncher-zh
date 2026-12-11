@@ -12,7 +12,15 @@ const artworkObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) imageLoaders.get(entry.target)?.visible(entry.isIntersecting);
 }, { rootMargin: '200px' });
 
-function img(src, cls) {
+// A request that failed is tried once more with a fresh URL (a file being
+// replaced under us); then the tile moves on to its next artwork (tileArt
+// below). A tile left with nothing but its name is looked at again this often,
+// while it is on screen, so a file that comes back (a refresh still
+// downloading, a slow disk) fills it without a restart.
+const FAST_RETRIES = 1;
+const HEAL_MS = 15000;
+
+function img(src, cls, onFail = null) {
   // Attach handlers before assigning src, including for cached local artwork.
   const el = h('img', { class: cls, alt: '', decoding: 'async', loading: 'lazy' });
   let visible = false;
@@ -42,10 +50,13 @@ function img(src, cls) {
     if (!el.isConnected) { stop(); return; }
     if (!visible || finished) return;
     if (el.complete && el.naturalWidth > 0) { loaded(); return; }
-    if (retries >= 3) {
+    if (retries >= FAST_RETRIES) {
+      // Out of attempts here: the caller puts something else on the tile
+      // rather than leaving a hole in it.
       el.dataset.artFailed = 'true';
       updateBroken();
       stop();
+      if (onFail) onFail();
       return;
     }
     retries++;
@@ -93,10 +104,19 @@ function img(src, cls) {
  * 1.2 s at a time (debug mode). `margin`: art shown scaled up (focus, the
  * composite's zoom) keeps its sharpness. Without workers, the <img> above.
  */
-function art(src, cls, { fit = 'cover', margin = 1.1 } = {}) {
-  if (!picturesSupported()) return img(src, cls);
+function art(src, cls, { fit = 'cover', margin = 1.1, onFail = null } = {}) {
+  if (!picturesSupported()) return img(src, cls, onFail);
   const c = h('canvas', { class: cls });
-  fillPicture(c, src, { lazy: true, fit, margin, fallback: () => c.parentNode && c.replaceWith(img(src, cls)) });
+  fillPicture(c, src, {
+    lazy: true,
+    fit,
+    margin,
+    // Not this artwork, then: the same <img> path decides when to give up.
+    fallback: () => {
+      if (!c.parentNode) return;
+      c.replaceWith(img(src, cls, onFail));
+    },
+  });
   return c;
 }
 
@@ -122,22 +142,85 @@ export function tileArt(game, style = state.settings.tileStyle || 'auto') {
   const capsule = artUrl(game, 'capsule');
   const banner = artUrl(game, 'banner');
 
-  const composite = () =>
-    hero && logo ? h('div', { class: 'tile-art composite' }, art(hero, 'ta-bg', { margin: 1.27 }), h('div', { class: 'ta-shade' }), art(logo, 'ta-logo', { fit: 'contain' })) : null;
-  const cover = (src, pos = 'center') => (src ? h('div', { class: `tile-art cover pos-${pos}` }, art(src, 'ta-img')) : null);
+  // Rebuilt from the top when a tile is filled again after a wait (`heal`
+  // below); the counter also keeps a cached failed response from being reused.
+  let heal = 0;
+  const url = (src) => (heal ? src + (src.includes('?') ? '&' : '?') + `artHeal=${heal}` : src);
+
+  // The tile's own colour, under the artwork: a canvas whose pixels the
+  // browser took back (a window in the background: ui/pictures.js puts them
+  // there again) reads as the game's surface rather than as an empty card.
+  const hue = hashHue(game.name);
+  const surface = { background: `linear-gradient(140deg, hsl(${hue} 40% 24%), hsl(${(hue + 50) % 360} 45% 9%))` };
+
+  const composite = (fail) =>
+    hero && logo
+      ? h(
+          'div',
+          { class: 'tile-art composite', style: surface },
+          art(url(hero), 'ta-bg', { margin: 1.27, onFail: fail }),
+          h('div', { class: 'ta-shade' }),
+          art(url(logo), 'ta-logo', { fit: 'contain', onFail: fail })
+        )
+      : null;
+  const cover = (src, pos = 'center', fail = null) =>
+    src ? h('div', { class: `tile-art cover pos-${pos}`, style: surface }, art(url(src), 'ta-img', { onFail: fail })) : null;
 
   const orders = {
-    auto: [() => (grid ? cover(grid) : null), composite, () => cover(capsule, 'top'), () => cover(banner), () => cover(hero)],
-    hero: [composite, () => cover(capsule, 'top'), () => cover(banner), () => (grid ? cover(grid) : null)],
-    capsule: [() => cover(capsule, 'top'), composite, () => cover(banner)],
-    banner: [() => cover(banner), composite, () => cover(capsule, 'top')],
-    grid: [() => (grid ? cover(grid) : null), composite, () => cover(capsule, 'top'), () => cover(banner)],
+    auto: [(fail) => (grid ? cover(grid, 'center', fail) : null), composite, (fail) => cover(capsule, 'top', fail), (fail) => cover(banner, 'center', fail), (fail) => cover(hero, 'center', fail)],
+    hero: [composite, (fail) => cover(capsule, 'top', fail), (fail) => cover(banner, 'center', fail), (fail) => (grid ? cover(grid, 'center', fail) : null)],
+    capsule: [(fail) => cover(capsule, 'top', fail), composite, (fail) => cover(banner, 'center', fail)],
+    banner: [(fail) => cover(banner, 'center', fail), composite, (fail) => cover(capsule, 'top', fail)],
+    grid: [(fail) => (grid ? cover(grid, 'center', fail) : null), composite, (fail) => cover(capsule, 'top', fail), (fail) => cover(banner, 'center', fail)],
   };
-  for (const make of orders[style] || orders.auto) {
-    const el = make();
-    if (el) return el;
-  }
-  return placeholder(game);
+  const list = orders[style] || orders.auto;
+
+  // A tile always shows something. If the artwork chosen for the style can't be
+  // read (a file written a moment ago, a refresh that replaced it), the next
+  // artwork in the list is used, and the last resort is the game's own colour
+  // and name — never an empty square.
+  const build = (i) => {
+    for (let n = i; n < list.length; n++) {
+      let el = null;
+      let gone = false;
+      const fail = () => {
+        if (gone) return;
+        gone = true;
+        const swap = () => {
+          if (!el || !el.isConnected) return false;
+          el.replaceWith(build(n + 1));
+          return true;
+        };
+        // A failure can arrive before the tile is in the page.
+        if (!swap()) requestAnimationFrame(swap);
+      };
+      el = list[n](fail);
+      if (el) return el;
+    }
+    const ph = placeholder(game);
+    ph.classList.add('broken');
+    // Still nothing: look again later, while the tile is on screen.
+    healLater(ph);
+    return ph;
+  };
+
+  const onScreen = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > -200 && r.top < innerHeight + 200 && r.right > -200 && r.left < innerWidth + 200;
+  };
+  const healLater = (ph) => {
+    setTimeout(() => {
+      if (!ph.isConnected) return;
+      if (!onScreen(ph)) { healLater(ph); return; }
+      heal++;
+      const next = build(0);
+      if (next !== ph) ph.replaceWith(next);
+      else healLater(ph);
+    }, HEAL_MS);
+  };
+
+  if (!grid && !hero && !logo && !capsule && !banner) return placeholder(game);
+  return build(0);
 }
 
 export function specialArt(kind) {

@@ -95,6 +95,8 @@ function iconHtml({ ic, image, art, kind }) {
 export function toast({
   title,
   body = '',
+  bodyKey = '',
+  vars = null,
   icon: ic = 'bell',
   image = null,
   art = null,
@@ -113,7 +115,10 @@ export function toast({
   art = art || gameArt(gameId);
   // Which line is the message (white) and which the grey one, and where.
   let tpl = template === 'A' || template === 'B' ? template : TEMPLATE_A.has(kind) ? 'A' : 'B';
-  let msg = body;
+  // A notification from the main process can send a translation key with its
+  // values; the text it already formatted is the fallback.
+  const shown = body ? bodyKey || body : '';
+  let msg = shown;
   let sub = title;
   if (!body) {
     tpl = 'A';
@@ -121,10 +126,10 @@ export function toast({
     sub = '';
   } else if (tpl === 'A') {
     msg = title;
-    sub = body;
+    sub = shown;
   }
-  const msgHtml = `<div class="toast-msg">${escapeHtml(t(msg))}</div>`;
-  const subHtml = sub ? `<div class="toast-sub">${escapeHtml(t(sub))}</div>` : '';
+  const msgHtml = `<div class="toast-msg">${escapeHtml(t(msg, vars))}</div>`;
+  const subHtml = sub ? `<div class="toast-sub">${escapeHtml(t(sub, vars))}</div>` : '';
   const ps = interactive === null ? kind === 'discord' : !!interactive;
   const card = h('div', {
     class: `toast tpl-${tpl}${ps ? ' interactive' : ''}`,

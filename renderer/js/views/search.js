@@ -97,7 +97,7 @@ export function openSearch(router) {
       )
     );
     resultsRow.append(...els);
-    nav = new FocusList(els, { onChange: (e) => e.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }) });
+    nav = new FocusList(els, { onChange: (e) => e.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }), edgeWrap: true, dirs: ['left', 'right'], zone: 'search-results' });
     if (zone !== 'results') nav.blur();
     if (zone === 'results' && !els.length) setZone('osk', true);
   }
@@ -137,7 +137,7 @@ export function openSearch(router) {
       }
       if (zone === 'results') {
         const g = results[nav.index];
-        if (action === 'left' || action === 'right') nav.move(action === 'left' ? -1 : 1) ? sfx.move() : sfx.bump();
+        if (action === 'left' || action === 'right') nav.move(action === 'left' ? -1 : 1, meta) ? sfx.move() : sfx.bump();
         else if (action === 'down') setZone('osk');
         else if (action === 'up') sfx.bump();
         else if (action === 'confirm' && g) openGame(g);

@@ -29,7 +29,7 @@ const RARITY_FRESH = 6 * 60 * 60 * 1000;
 const FILE_POLL = 2000; // the stats file of a running game
 const WEB_POLL = 60 * 1000; // the Web API, for a running game (with a key)
 // The interface's languages as Steam names them.
-const LANGS = { en: 'english', de: 'german', fr: 'french', es: 'spanish', pt: 'brazilian' };
+const LANGS = { en: 'english', de: 'german', fr: 'french', es: 'spanish', pt: 'brazilian', zh: 'schinese' };
 
 /** Steam's binary KeyValues: maps of strings, numbers and maps. */
 function readKv(buf) {

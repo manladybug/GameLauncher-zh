@@ -1,7 +1,7 @@
 // Full-screen hero artwork with cross-fades and tint extraction.
 
 import { background } from '../background.js';
-import { preparePicture } from './pictures.js';
+import { preparePicture, keepCanvas, paintBitmap } from './pictures.js';
 import { Ps5Particles } from './ps5particles.js';
 import { drawCover } from './ripple.js';
 
@@ -364,9 +364,17 @@ export const heroBg = {
       if (ready.tint !== undefined) tintCache.set(url, ready.tint);
       pic = document.createElement('canvas');
       pic.className = 'hero-img';
-      pic.width = ready.bmp.width;
-      pic.height = ready.bmp.height;
-      pic.getContext('bitmaprenderer').transferFromImageBitmap(ready.bmp);
+      paintBitmap(pic, ready.bmp);
+      // The picture is one bitmap the browser may drop (a window in the
+      // background, a GPU reset): asked for again rather than left blank.
+      const kept = keepCanvas(pic, async () => {
+        if (!pic.isConnected) return;
+        const again = await preparePicture(url, { width: window.innerWidth * Math.min(window.devicePixelRatio || 1, 2) * 1.12 }).catch(() => null);
+        if (!again || !pic.isConnected) return;
+        paintBitmap(pic, again.bmp);
+        kept.painted();
+      });
+      kept.painted();
     } else {
       const img = await load(url);
       if (my !== token) return;

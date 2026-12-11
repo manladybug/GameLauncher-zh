@@ -7,6 +7,7 @@ import { state, on, emit, homeGames, gamesIn, artUrl, sourceLabel, api } from '.
 import { sfx } from '../sound.js';
 import { rumble, mouseActive } from '../input.js';
 import { FocusList } from '../ui/overlay.js';
+import { atEdge } from '../ui/dirwrap.js';
 import { heroBg } from '../ui/herobg.js';
 import { tileArt, specialArt } from '../ui/tiles.js';
 import { HubPanel, warmLogos } from '../ui/gamehub.js';
@@ -171,7 +172,7 @@ export class HomeView {
         if (now - (this.lastWheel || 0) < 80) return;
         this.lastWheel = now;
         this.focusZone('carousel');
-        this.moveSel((e.deltaY || e.deltaX) > 0 ? 1 : -1);
+        this.moveSel((e.deltaY || e.deltaX) > 0 ? 1 : -1, { repeat: true });
       },
       { passive: false }
     );
@@ -522,8 +523,11 @@ export class HomeView {
     });
   }
 
-  moveSel(d) {
+  moveSel(d, meta) {
     if (!this.select(this.sel + d)) {
+      // At either end of the row: a held direction stops there, the next press
+      // of the same one goes round to the other end (ui/dirwrap.js).
+      if (this.items.length > 1 && atEdge('home-carousel', d < 0 ? 'left' : 'right', meta) === 'wrap' && this.select(d < 0 ? this.items.length - 1 : 0)) return;
       sfx.bump();
       rumble(0.3, 40, { ui: true });
       const el = this.tileEls.get(this.items[this.sel]?.key);
@@ -741,7 +745,7 @@ export class HomeView {
   /* Input                                                             */
   /* ---------------------------------------------------------------- */
 
-  handle(action) {
+  handle(action, meta) {
     // On Explore's widgets L1 / R1 belong to them (the storage widget's drives).
     if ((action === 'l1' || action === 'r1') && this.zone === 'widgets') {
       if (!this.hub.explore.shoulder(action === 'l1' ? -1 : 1)) sfx.bump();
@@ -757,11 +761,11 @@ export class HomeView {
       case 'top':
         return this.handleTop(action);
       case 'carousel':
-        return this.handleCarousel(action);
+        return this.handleCarousel(action, meta);
       case 'actions':
-        return this.handleActions(action);
+        return this.handleActions(action, meta);
       case 'cards':
-        return this.handleCards(action);
+        return this.handleCards(action, meta);
       case 'widgets':
         return this.handleWidgets(action);
     }
@@ -808,13 +812,13 @@ export class HomeView {
     return true;
   }
 
-  handleCarousel(action) {
+  handleCarousel(action, meta) {
     switch (action) {
       case 'left':
-        this.moveSel(-1);
+        this.moveSel(-1, meta);
         break;
       case 'right':
-        this.moveSel(1);
+        this.moveSel(1, meta);
         break;
       case 'up':
         this.topNav.set(this.tab === 'media' ? 1 : 0, { silent: true });
@@ -848,11 +852,11 @@ export class HomeView {
     return true;
   }
 
-  handleActions(action) {
+  handleActions(action, meta) {
     switch (action) {
       case 'left':
       case 'right':
-        if (this.hub.actions.move(action === 'left' ? -1 : 1)) sfx.move();
+        if (this.hub.actions.move(action === 'left' ? -1 : 1, meta)) sfx.move();
         else sfx.bump();
         break;
       case 'up':
@@ -878,11 +882,11 @@ export class HomeView {
     return true;
   }
 
-  handleCards(action) {
+  handleCards(action, meta) {
     switch (action) {
       case 'left':
       case 'right':
-        if (this.hub.cardNav.move(action === 'left' ? -1 : 1)) sfx.move();
+        if (this.hub.cardNav.move(action === 'left' ? -1 : 1, meta)) sfx.move();
         else sfx.bump();
         break;
       case 'up':

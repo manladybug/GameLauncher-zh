@@ -38,7 +38,12 @@ function country() {
 }
 
 /** Steam's language name, as the page sends it (english, german…). */
-const lang = (l) => (typeof l === 'string' && l && l.length < 24 && /^[a-z_]+$/.test(l) ? l : 'english');
+const STEAM_LANGS = { en: 'english', de: 'german', fr: 'french', es: 'spanish', pt: 'brazilian', zh: 'schinese' };
+const lang = (l) => {
+  if (typeof l !== 'string' || !l) return 'english';
+  if (STEAM_LANGS[l]) return STEAM_LANGS[l];
+  return l.length < 24 && /^[a-z_]+$/.test(l) ? l : 'english';
+};
 
 async function get(url, ttl = TTL) {
   const hit = cache.get(url);
