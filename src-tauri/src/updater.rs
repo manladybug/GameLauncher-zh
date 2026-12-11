@@ -18,7 +18,9 @@ use sha2::{Digest, Sha512};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
 use tauri::AppHandle;
 
-const REPO: &str = "arisqz/PS5-GameLauncher";
+// The fork's own releases: pulling ariszq/PS5-GameLauncher's would install their
+// build over this one.
+const REPO: &str = "manladybug/GameLauncher-zh";
 const AUTO_EVERY: u64 = 6 * 60 * 60 * 1000;
 
 fn releases_url() -> String {
@@ -188,6 +190,9 @@ async fn fetch_json(url: &str) -> Result<Value, String> {
         .map_err(|_| "GitHub can’t be reached. Check the internet connection.".to_string())?;
     match res.status().as_u16() {
         403 | 429 => return Err("GitHub asked to wait a moment. Try again later.".into()),
+        // A repository that has published nothing yet answers 404 here: a fork
+        // without releases is a normal state, not an error to show.
+        404 => return Ok(Value::Array(Vec::new())),
         s if !(200..300).contains(&s) => return Err(format!("GitHub answered {s}.")),
         _ => {}
     }

@@ -1,8 +1,8 @@
 [package]
 name = "ps5-game-launcher"
-version = "2.0.0"
-description = "A controller-first game launcher for Windows with a PS5-style interface"
-authors = ["Aris"]
+version = "2.1.0"
+description = "A controller-first game launcher for Windows with a PS5-style interface (fork with a Simplified Chinese UI)"
+authors = ["manladybug", "Aris"]
 license = "MIT"
 edition = "2021"
 rust-version = "1.85"

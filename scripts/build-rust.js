@@ -151,6 +151,13 @@ for (const [f, dir] of [['syshelper.exe', ''], ['libVIIPER.dll', ''], ['Concentu
 }
 fs.mkdirSync(path.join(stage, 'icons'));
 fs.copyFileSync(path.join(tauri, 'icons', 'icon.ico'), path.join(stage, 'icons', 'icon.ico'));
+// MIT asks for the copyright notice to travel with every copy, and a fork owes
+// the reader a note of what it changed: both go next to the exe, so the setup
+// and the portable zip carry them too.
+for (const f of ['LICENSE', 'CHANGELOG.md']) {
+  const from = path.join(root, f);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(stage, f));
+}
 
 // The PS5 files this PC has made, in ps5assets/ next to the exe (protocol.rs
 // serves them from there; the setup and the zip carry the folder). They come

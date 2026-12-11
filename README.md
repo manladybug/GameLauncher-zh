@@ -1,5 +1,14 @@
 # PS5 Game Launcher
 
+> **This is a fork.** It is based on [arisqz/PS5-GameLauncher](https://github.com/arisqz/PS5-GameLauncher)
+> (MIT, © 2026 Aris), maintained here by manladybug. The upstream history and its authors
+> (Aris, Simon Lemay) are kept in full; what changed is listed in [CHANGELOG.md](CHANGELOG.md).
+> Please report issues about this fork in this repository's tracker, not upstream.
+>
+> 本项目是 [arisqz/PS5-GameLauncher](https://github.com/arisqz/PS5-GameLauncher)（MIT，© 2026 Aris）的修改版，
+> 由 manladybug 维护，新增简体中文界面等改动（见 [CHANGELOG.md](CHANGELOG.md)）。上游提交历史与作者
+> （Aris、Simon Lemay）完整保留。本仓库的问题请提到本仓库，不要提到上游。
+
 A controller-first game launcher for Windows with a PS5-style interface: the welcome screen, the home carousel, the quick menu, the in-game overlay and the settings pages all look and move like the console's. It finds your Steam, Epic, Xbox, Ubisoft and shortcut-folder games, fetches their artwork, and starts them full screen.
 
 Built with Rust ([Tauri](https://tauri.app) on Windows' WebView2) and plain HTML, CSS and JavaScript (no framework, no build step), plus a small native helper for the Windows features a browser can't reach. Since 1.3.0 it uses about half the memory of the earlier Electron builds.
@@ -243,4 +252,21 @@ Interface text is written in English in the code and looked up by its English wo
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), © 2026 Aris. This fork keeps the same licence: the original copyright notice
+stays in `LICENSE`, and the MIT notice must travel with every copy of the software — the setup
+and the portable zip built here both carry `LICENSE` (electron-builder copies it in; the zip gets
+it from `scripts/build-rust.js`).
+
+Third-party components keep their own terms: `main/native/Concentus-license.txt`,
+`main/native/libVIIPER-licenses.txt`, and Chromium's `LICENSES.chromium.html` inside the packaged
+build. UI sounds, fonts and icons are not redistributed through this repository.
+
+This fork is maintained by manladybug and is **not** an official release by the original author.
+
+## Attribution in short
+
+- Original project: [arisqz/PS5-GameLauncher](https://github.com/arisqz/PS5-GameLauncher), © 2026 Aris, MIT.
+- Contributors carried over from upstream history: Aris, Simon Lemay.
+- Fork maintainer: manladybug. Changes are described in [CHANGELOG.md](CHANGELOG.md).
+- Not affiliated with or endorsed by Sony Interactive Entertainment. "PlayStation" and "PS5" are
+  trademarks of Sony Interactive Entertainment Inc. Game artwork belongs to its respective owners.

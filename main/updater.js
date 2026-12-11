@@ -16,7 +16,10 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { app, shell } = require('electron');
 
-const REPO = 'arisqz/PS5-GameLauncher';
+// This fork updates from its own releases, not the original project's: pointing
+// here at ariszq/PS5-GameLauncher would download their setup and install it over
+// this build, taking the Chinese interface and the artwork fixes with it.
+const REPO = 'manladybug/GameLauncher-zh';
 const RELEASES = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
 const PAGE = `https://github.com/${REPO}/releases/latest`;
 const AUTO_EVERY = 6 * 60 * 60 * 1000;
@@ -110,6 +113,9 @@ class Updater {
 
   async fetchJson(url) {
     const res = await fetch(url, { headers: { 'User-Agent': 'PS5GameLauncher', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    // A repository that has published nothing yet answers 404 here: no
+    // releases is a normal state for a fork, not an error to show.
+    if (res.status === 404) return [];
     if (res.status === 403 || res.status === 429) throw new Error('GitHub asked to wait a moment. Try again later.');
     if (!res.ok) throw new Error(`GitHub answered ${res.status}.`);
     return res.json();
